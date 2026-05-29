@@ -1,0 +1,22 @@
+# Mock OAuth IdP so the demo runs with no real credentials. Every hit here is a REAL token
+# fetch - the whole point of the demo is to keep this number low. `idp_mint_total` (Prometheus
+# counter at :4195/metrics) counts how many times we actually hit the IdP.
+input:
+  http_server:
+    address: "0.0.0.0:4196"
+    path: /token
+    allowed_verbs:
+      - POST
+pipeline:
+  processors:
+    - mapping: |
+        root.access_token = "tok-" + uuid_v4().slice(0, 8)
+        root.token_type = "Bearer"
+        root.expires_in = 30
+    - metric:
+        type: counter
+        name: idp_mint_total
+    - log:
+        message: 'IdP HIT -> minted ${! this.access_token } (a real token fetch)'
+output:
+  sync_response: {}

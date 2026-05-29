@@ -1,0 +1,7 @@
+# Per-pod token cache: the cache is LOCAL to this Connect instance ("pod"), NOT shared across
+# pods. Scale to N pods = N independent caches, each refreshing its own token - so
+# revoking/invalidating one pod's token never stampedes the IdP from every pod at once.
+cache_resources:
+  - label: token_cache
+    memory:
+      default_ttl: 30s

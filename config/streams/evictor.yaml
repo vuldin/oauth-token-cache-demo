@@ -1,0 +1,18 @@
+# Simulates a token revocation / 401 by evicting the cached token on a timer. Watch what
+# happens next: the in-flight requests all miss, but the `cached` coalescing means only ONE
+# refetch hits the IdP (idp_mint_total goes up by 1), not one per waiting request. That is the
+# dedupe goal - the alternative (each request re-minting on 401) is the stampede.
+input:
+  generate:
+    interval: "45s"
+    mapping: 'root = {}'
+pipeline:
+  processors:
+    - cache:
+        resource: token_cache
+        operator: delete
+        key: oauth_token_app
+    - log:
+        message: 'EVICTED token (simulating a 401 / revocation) - next request refetches once'
+output:
+  drop: {}

@@ -1,0 +1,26 @@
+name: oauth-token-cache-demo
+
+# One Redpanda Connect instance running every stream in streams mode, so they all share the
+# `oauth_token_cache` resource (config/resources.yaml). No real credentials and no Kafka broker
+# needed - a mock IdP stream issues fake tokens.
+services:
+  connect:
+    # Bump to match the Connect version you run in production (e.g. CONNECT_VERSION=4.87.0 make up).
+    image: docker.redpanda.com/redpandadata/connect:${CONNECT_VERSION:-4.75.1}
+    container_name: oauth-cache-demo
+    hostname: connect
+    command:
+      - streams
+      - --resources
+      - /config/resources.yaml
+      - /config/streams
+    volumes:
+      - ./config:/config:ro
+    ports:
+      - "4195:4195" # Connect streams API: /metrics, /ping
+      - "4196:4196" # mock OAuth IdP: POST /token
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4195/ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

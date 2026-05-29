@@ -1,0 +1,36 @@
+# A "pod" doing a steady stream of app calls that each need a bearer token. The `cached`
+# processor is the dedupe/single-flight: a request for an already-cached key is served the
+# cached token WITHOUT running the fetch, so many requests collapse to ONE IdP hit per TTL.
+# `consumer_requests_total` (counter) should climb fast while `idp_mint_total` barely moves.
+input:
+  generate:
+    interval: "100ms" # ~10 token-needing requests/sec
+    mapping: 'root = {}'
+pipeline:
+  threads: 4 # several requests in flight at once, to exercise concurrent-miss behavior
+  processors:
+    - cached:
+        cache: token_cache
+        key: oauth_token_app # per-scope key; a second scope would use its own key + cache
+        ttl: "24s" # ~ token lifetime: refresh about once per lifetime, not per request
+        skip_on: errored() # never cache a failed fetch
+        processors:
+          # Runs ONLY on a cache miss. Concurrent misses for the same key are coalesced by
+          # `cached`, so a burst (e.g. right after a 401 eviction) triggers one refetch, not N.
+          - mapping: 'root = "grant_type=client_credentials"'
+          - http:
+              url: "http://localhost:4196/token"
+              verb: POST
+              headers:
+                Content-Type: application/x-www-form-urlencoded
+          - mapping: |
+              let t = content().parse_json().access_token
+              root = if $t == null { throw("no access_token in IdP response: " + content().string()) } else { $t }
+    - mapping: 'root.token = content().string()'
+    - metric:
+        type: counter
+        name: consumer_requests_total
+    - log:
+        message: 'request served with token=${! this.token }'
+output:
+  drop: {}
